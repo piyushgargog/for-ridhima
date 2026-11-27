@@ -1,0 +1,1399 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <link rel="icon" href="data:," />
+    <title>For Ridhima, a flower in code</title>
+    <style>
+      :root {
+        --bg: #000000;
+        --panel: #000000;
+        --panel-edge: #1e1e1e;
+        --ink: #f2f0e9;
+        --green: #93d89b;
+        --dim: #8a8a8a;
+        --faint: #555555;
+        --petal: #ff9eb0;
+        --rose: #ff5d7e;
+        --deep: #e5383b;
+        --stem: #58b368;
+        --mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, "Liberation Mono", monospace;
+        color-scheme: dark;
+      }
+      * { box-sizing: border-box; }
+      html { -webkit-text-size-adjust: 100%; background: #000000; }
+      body {
+        margin: 0;
+        background: #000000;
+        color: var(--ink);
+        font-family: var(--mono);
+        min-height: 100vh;
+      }
+      @media (prefers-color-scheme: light) {
+        body, html { background: #000000 !important; }
+        .terminal, .screen { background: #000000 !important; }
+      }
+      #stars {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        z-index: 0;
+        pointer-events: none;
+        background: #000000;
+      }
+      body::after {
+        content: "";
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        z-index: 1;
+        background: radial-gradient(ellipse at center, transparent 55%, #000000 100%);
+      }
+      .wrap {
+        position: relative;
+        z-index: 2;
+        max-width: 620px;
+        margin: 0 auto;
+        padding: 20px 14px 40px;
+      }
+      #petals {
+        position: absolute;
+        inset: 0;
+        overflow: hidden;
+        pointer-events: none;
+        z-index: 5;
+      }
+      .pchar {
+        position: absolute;
+        font-family: var(--mono);
+        line-height: 1;
+        animation-name: fall;
+        animation-timing-function: linear;
+        animation-fill-mode: forwards;
+        will-change: transform, opacity;
+      }
+      @keyframes fall {
+        0% { transform: translate(0, 0) rotate(0deg); opacity: 1; }
+        100% { transform: translate(var(--dx, 0px), 54vh) rotate(320deg); opacity: 0; }
+      }
+
+      .terminal {
+        background: #000000;
+        border: 1px solid #222222;
+        border-radius: 12px;
+        overflow: hidden;
+        box-shadow: 0 18px 50px rgba(0, 0, 0, 0.9), inset 0 1px 0 rgba(255,255,255,0.04);
+        position: relative;
+      }
+      .terminal.shake { animation: shake 0.38s ease-in-out; }
+      @keyframes shake {
+        0%,100% { transform: translateX(0); }
+        20% { transform: translateX(-5px); }
+        40% { transform: translateX(5px); }
+        60% { transform: translateX(-3px); }
+        80% { transform: translateX(2px); }
+      }
+      .terminal.glitch .screen { animation: glitchflicker 0.32s steps(2) both; }
+      @keyframes glitchflicker {
+        0% { opacity: 1; filter: none; transform: translateX(0); }
+        30% { opacity: 0.72; filter: hue-rotate(18deg); transform: translateX(2px); }
+        60% { opacity: 0.9; filter: none; transform: translateX(-2px); }
+        100% { opacity: 1; filter: none; transform: translateX(0); }
+      }
+      .chrome {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        padding: 11px 14px;
+        background: #050505;
+        border-bottom: 1px solid #1e1e1e;
+      }
+      .dot { width: 11px; height: 11px; border-radius: 50%; flex: none; }
+      .dot.r { background: #d95f57; }
+      .dot.y { background: #d9a83e; }
+      .dot.g { background: #3fae5a; }
+      .chrome .title {
+        flex: 1;
+        text-align: center;
+        font-size: 12px;
+        color: var(--dim);
+        letter-spacing: 0.02em;
+        margin-right: 46px;
+        white-space: nowrap;
+        overflow: hidden;
+      }
+      .screen {
+        padding: 18px 16px 20px;
+        font-size: 14.5px;
+        line-height: 1.6;
+        min-height: 300px;
+        background: #000000;
+      }
+      .compile-log {
+        color: var(--dim);
+        font-size: 12.5px;
+        min-height: 18px;
+        margin-bottom: 8px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .line { white-space: pre-wrap; word-break: break-word; }
+      .line.cmd { color: var(--ink); }
+      .line.out { color: var(--green); }
+      .line.dim { color: var(--dim); }
+      .line.warn { color: var(--petal); }
+      .cursor {
+        display: inline-block;
+        width: 8px;
+        height: 1.05em;
+        background: var(--green);
+        vertical-align: text-bottom;
+        margin-left: 2px;
+        animation: blink 0.85s steps(1) infinite;
+      }
+      @keyframes blink { 0%, 55% { opacity: 1; } 56%, 100% { opacity: 0; } }
+
+      /* ---------- dense ASCII stage ---------- */
+      #stage {
+        display: none;
+        margin: 16px auto 6px;
+        width: 100%;
+        max-width: 560px;
+        cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
+      }
+      #stageCanvas {
+        display: block;
+        width: 100%;
+        height: auto;
+      }
+      #stage.bloom-in { animation: stagein 0.7s ease-out; }
+      @keyframes stagein {
+        0% { transform: scale(0.97); opacity: 0.4; }
+        100% { transform: scale(1); opacity: 1; }
+      }
+
+      #banner {
+        display: none;
+        margin: 14px auto 2px;
+        width: 100%;
+        max-width: 560px;
+      }
+      #bannerCanvas {
+        display: block;
+        width: 100%;
+        height: auto;
+        animation: bannerin 0.5s ease-out, bannerpulse 2.6s ease-in-out 1.4s infinite;
+      }
+      @keyframes bannerpulse {
+        0%,100% { filter: drop-shadow(0 0 6px rgba(255,93,126,0.30)); }
+        50% { filter: drop-shadow(0 0 14px rgba(255,93,126,0.55)); }
+      }
+      @keyframes bannerin {
+        0% { opacity: 0; transform: translateY(8px); }
+        100% { opacity: 1; transform: translateY(0); }
+      }
+
+      #closing { display: none; margin-top: 16px; text-align: center; }
+      #closing .c1 {
+        color: var(--ink);
+        font-size: 15px;
+        line-height: 1.55;
+        animation: fadeup 0.9s ease-out both;
+      }
+      #closing .c2 {
+        color: var(--petal);
+        font-size: 13.5px;
+        margin-top: 6px;
+        animation: fadeup 0.9s ease-out 0.55s both;
+      }
+      @keyframes fadeup {
+        0% { opacity: 0; transform: translateY(6px); }
+        100% { opacity: 1; transform: translateY(0); }
+      }
+
+      #sig {
+        display: none;
+        margin-top: 20px;
+        text-align: center;
+        animation: sigin 1s ease-out both;
+      }
+      #sig .s1 { color: var(--petal); font-size: 16.5px; line-height: 1.5; }
+      #sig .s2 {
+        color: var(--rose);
+        font-size: 19px;
+        line-height: 1.5;
+        text-shadow: 0 0 16px rgba(255, 93, 126, 0.45);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        flex-wrap: nowrap;
+      }
+      #heartCanvas {
+        width: 54px;
+        height: auto;
+        flex: none;
+        transform-origin: center;
+      }
+      #heartCanvas.beat { animation: heartbeat 1.5s ease-in-out both; }
+      @keyframes heartbeat {
+        0% { transform: scale(1); filter: brightness(1); }
+        14% { transform: scale(1.16); filter: brightness(1.35); }
+        28% { transform: scale(1); filter: brightness(1); }
+        44% { transform: scale(1.13); filter: brightness(1.3); }
+        62%, 100% { transform: scale(1); filter: brightness(1); }
+      }
+      .patternwrap { margin-top: 6px; text-align: center; }
+      #patternCanvas {
+        display: block;
+        margin: 6px auto 4px;
+        width: min(260px, 72vw);
+        height: auto;
+        touch-action: none;
+        -webkit-tap-highlight-color: transparent;
+        cursor: pointer;
+      }
+      @keyframes sigin {
+        0% { opacity: 0; transform: scale(0.96); }
+        100% { opacity: 1; transform: scale(1); }
+      }
+
+      #controls { margin-top: 18px; }
+      .btnrow { display: flex; gap: 10px; flex-wrap: wrap; }
+      button {
+        font-family: var(--mono);
+        font-size: 14.5px;
+        min-height: 48px;
+        padding: 10px 22px;
+        border-radius: 8px;
+        border: 1px solid var(--stem);
+        background: rgba(88, 179, 104, 0.08);
+        color: var(--green);
+        cursor: pointer;
+        -webkit-tap-highlight-color: transparent;
+        touch-action: manipulation;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      button:active { background: rgba(88, 179, 104, 0.22); }
+      button.rosebtn {
+        border-color: var(--rose);
+        color: var(--petal);
+        background: rgba(255, 93, 126, 0.08);
+      }
+      button.rosebtn:active { background: rgba(255, 93, 126, 0.22); }
+      .holdwrap { margin-top: 4px; }
+      .barline {
+        color: var(--green);
+        white-space: pre;
+        font-size: 13.5px;
+        margin-bottom: 12px;
+        overflow: hidden;
+      }
+      #holdBtn {
+        width: 100%;
+        min-height: 54px;
+        font-size: 15.5px;
+        touch-action: none;
+        -webkit-touch-callout: none;
+      }
+      #holdBtn.holding { background: rgba(88, 179, 104, 0.25); }
+      .holdhint { color: var(--dim); font-size: 12.5px; margin-top: 9px; }
+      #hint {
+        color: var(--faint);
+        font-size: 12px;
+        margin-top: 16px;
+        min-height: 15px;
+      }
+      @media (max-width: 400px) {
+        .screen { font-size: 13.5px; padding: 16px 13px 18px; }
+        .barline { font-size: 12px; }
+        #sig .s1 { font-size: 15px; }
+        #sig .s2 { font-size: 17px; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .cursor { animation: none; }
+        #stage.bloom-in, #bannerCanvas, #closing .c1, #closing .c2, #sig { animation: none; }
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="stars" aria-hidden="true"></canvas>
+    <div class="wrap" id="wrap">
+      <div id="petals" aria-hidden="true"></div>
+      <main class="terminal" id="terminal">
+        <div class="chrome" aria-hidden="true">
+          <span class="dot r"></span>
+          <span class="dot y"></span>
+          <span class="dot g"></span>
+          <span class="title">piyush@heart: ~/for-ridhima — zsh</span>
+        </div>
+        <div class="screen" id="screen">
+          <div id="log" role="log" aria-live="polite"></div>
+          <div id="stage" role="img" aria-label="A rose made of thousands of tiny characters, blooming">
+            <canvas id="stageCanvas" width="1120" height="1240"></canvas>
+          </div>
+          <div id="banner" role="img" aria-label="Ridhima, written in shaded ASCII letters">
+            <canvas id="bannerCanvas" width="1100" height="250"></canvas>
+          </div>
+          <div id="closing">
+            <div class="c1">You make faces prettier for a living, I just tried to return the favour.</div>
+            <div class="c2">This one will never fade.</div>
+          </div>
+          <div id="sig">
+            <div class="s1">Specially for Ridhima,</div>
+            <div class="s2"><span id="sigName">from Piyush</span><canvas id="heartCanvas" width="162" height="144" role="img" aria-label="a pink heart in ASCII characters"></canvas></div>
+          </div>
+          <div id="controls"></div>
+          <div id="hint"></div>
+        </div>
+      </main>
+    </div>
+
+    <script>
+      (function () {
+        var log = document.getElementById('log');
+        var stage = document.getElementById('stage');
+        var stageCanvas = document.getElementById('stageCanvas');
+        var bannerBox = document.getElementById('banner');
+        var closingBox = document.getElementById('closing');
+        var sigBox = document.getElementById('sig');
+        var controls = document.getElementById('controls');
+        var hint = document.getElementById('hint');
+        var petalLayer = document.getElementById('petals');
+        var terminal = document.getElementById('terminal');
+        var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+        var hurry = false;
+        var typingActive = false;
+        var bloomed = false;
+        var runId = 0;
+        var scene = null; /* live ASCII scene controller */
+        var leanTarget = 0, leanCurrent = 0;
+        var vibrated = false;
+
+        /* ---- pure black starfield: tiny falling sparkle chars ---- */
+        (function starfield() {
+          var cv = document.getElementById('stars');
+          if (!cv || reduced) return;
+          var cx = cv.getContext('2d');
+          var W, H, drops = [];
+          function resize() {
+            W = cv.width = window.innerWidth;
+            H = cv.height = window.innerHeight;
+          }
+          resize();
+          window.addEventListener('resize', resize);
+          var glyphs = ['·', '.', '*', '+', "'"];
+          for (var i = 0; i < 42; i++) {
+            drops.push({ x: Math.random(), y: Math.random(), s: 0.008 + Math.random() * 0.02, g: glyphs[i % glyphs.length], o: 0.12 + Math.random() * 0.35, sz: 9 + Math.random() * 6 });
+          }
+          function tick() {
+            cx.fillStyle = '#000000';
+            cx.fillRect(0, 0, W, H);
+            cx.font = '11px ui-monospace, Menlo, monospace';
+            for (var j = 0; j < drops.length; j++) {
+              var d = drops[j];
+              d.y += d.s / 10;
+              if (d.y > 1.02) { d.y = -0.02; d.x = Math.random(); }
+              cx.globalAlpha = d.o;
+              cx.fillStyle = j % 5 === 0 ? '#ff9eb0' : '#d9d9d9';
+              cx.fillText(d.g, d.x * W, d.y * H);
+            }
+            cx.globalAlpha = 1;
+            requestAnimationFrame(tick);
+          }
+          tick();
+        })();
+
+        /* ---------- dense shaded ASCII name banner (same technique as the flower) ---------- */
+        var bannerCanvas = document.getElementById('bannerCanvas');
+        var nameGrid = null;
+        var NAME_RAMP = ' .·:;+*x%#@';
+        function buildNameGrid() {
+          var W = 960, H = 210;
+          var off = document.createElement('canvas');
+          off.width = W; off.height = H;
+          var c = off.getContext('2d', { willReadFrequently: true });
+          c.fillStyle = '#000000'; c.fillRect(0, 0, W, H);
+          var size = 168;
+          c.textAlign = 'center'; c.textBaseline = 'middle';
+          function setFont(s) { c.font = '900 ' + s + 'px ui-monospace, "SF Mono", Menlo, Consolas, monospace'; }
+          setFont(size);
+          while (c.measureText('RIDHIMA').width > W - 30 && size > 60) { size -= 8; setFont(size); }
+          var g = c.createLinearGradient(0, 18, 0, H - 18);
+          g.addColorStop(0, '#ffd3dd'); g.addColorStop(0.32, '#ff8296');
+          g.addColorStop(0.62, '#ff4d6d'); g.addColorStop(1, '#c21725');
+          c.fillStyle = g;
+          c.fillText('RIDHIMA', W / 2, H / 2 + 6);
+          var cols = 96, rows = 21;
+          var smpC = document.createElement('canvas');
+          smpC.width = cols; smpC.height = rows;
+          var sc = smpC.getContext('2d', { willReadFrequently: true });
+          sc.fillStyle = '#000000'; sc.fillRect(0, 0, cols, rows);
+          sc.drawImage(off, 0, 0, cols, rows);
+          var data;
+          try { data = sc.getImageData(0, 0, cols, rows).data; } catch (e) { return null; }
+          var cells = [];
+          for (var y = 0; y < rows; y++) {
+            for (var x = 0; x < cols; x++) {
+              var idx = (y * cols + x) * 4;
+              var r = data[idx], gg = data[idx + 1], b = data[idx + 2];
+              var lum = (0.2126 * r + 0.7152 * gg + 0.0722 * b) / 255;
+              if (lum < 0.05) continue;
+              var ci = Math.min(NAME_RAMP.length - 1, Math.floor(Math.pow(lum, 0.8) * NAME_RAMP.length));
+              var ch = NAME_RAMP.charAt(ci);
+              if (ch === ' ') continue;
+              cells.push({ x: x, y: y, ch: ch, r: r, g: gg, b: b, lum: lum });
+            }
+          }
+          return { cells: cells, cols: cols, rows: rows };
+        }
+        function renderName(revealCols, shimmer) {
+          if (!nameGrid) nameGrid = buildNameGrid();
+          if (!nameGrid || !bannerCanvas) return;
+          var bctx = bannerCanvas.getContext('2d');
+          var cols = nameGrid.cols, rows = nameGrid.rows;
+          var cw = bannerCanvas.width / cols, chh = bannerCanvas.height / rows;
+          bctx.clearRect(0, 0, bannerCanvas.width, bannerCanvas.height);
+          bctx.fillStyle = '#000000';
+          bctx.fillRect(0, 0, bannerCanvas.width, bannerCanvas.height);
+          bctx.font = '700 ' + (chh * 1.12) + 'px ui-monospace, "SF Mono", Menlo, Consolas, monospace';
+          bctx.textAlign = 'center'; bctx.textBaseline = 'middle';
+          for (var i = 0; i < nameGrid.cells.length; i++) {
+            var cell = nameGrid.cells[i];
+            if (cell.x >= revealCols) continue;
+            var boost = 1;
+            if (shimmer >= 0) {
+              var d = (cell.x / cols) - shimmer;
+              boost = 1 + Math.max(0, 0.55 - Math.abs(d) * 3.2) * 0.9;
+            }
+            var rr = Math.min(255, Math.round(cell.r * boost));
+            var gg2 = Math.min(255, Math.round(cell.g * boost));
+            var bb = Math.min(255, Math.round(cell.b * boost));
+            bctx.fillStyle = 'rgb(' + rr + ',' + gg2 + ',' + bb + ')';
+            bctx.fillText(cell.ch, (cell.x + 0.5) * cw, (cell.y + 0.5) * chh);
+          }
+        }
+        function spawnBannerSparkles(letterIdx) {
+          if (reduced) return;
+          var lr = petalLayer.getBoundingClientRect();
+          var fr = bannerBox.getBoundingClientRect();
+          if (!fr.width) return;
+          var cx = fr.left - lr.left + fr.width * ((letterIdx + 0.5) / 7);
+          var cy = fr.top - lr.top + 6;
+          var chars = ['*', '+', '·', '*'];
+          var colors = ['#ff5d7e', '#ff9eb0', '#ffc2cf'];
+          for (var i = 0; i < 5; i++) {
+            var s = document.createElement('span');
+            s.className = 'pchar';
+            s.textContent = chars[Math.floor(Math.random() * chars.length)];
+            s.style.left = (cx + (Math.random() * 36 - 18)) + 'px';
+            s.style.top = (cy + Math.random() * 22) + 'px';
+            s.style.color = colors[Math.floor(Math.random() * colors.length)];
+            s.style.fontSize = (10 + Math.random() * 8) + 'px';
+            s.style.setProperty('--dx', (Math.random() * 44 - 22) + 'px');
+            s.style.animationDuration = (1.4 + Math.random() * 1.1) + 's';
+            petalLayer.appendChild(s);
+            (function (el) { setTimeout(function () { el.remove(); }, 2800); })(s);
+          }
+        }
+        function showBannerStatic() {
+          bannerBox.style.display = 'block';
+          renderName(999, -1);
+        }
+        function showBannerAnimated(tok) {
+          return new Promise(function (resolve) {
+            bannerBox.style.display = 'block';
+            if (reduced) { renderName(999, -1); resolve(); return; }
+            if (!nameGrid) nameGrid = buildNameGrid();
+            var total = nameGrid ? nameGrid.cols : 96;
+            var letter = 0;
+            var perLetter = total / 7;
+            function nextLetter() {
+              if (tok !== runId) { resolve(); return; }
+              letter++;
+              renderName(Math.ceil(perLetter * letter), -1);
+              spawnBannerSparkles(letter - 1);
+              scrollBottom();
+              if (letter >= 7) { shimmer(); return; }
+              setTimeout(nextLetter, hurry ? 60 : 340);
+            }
+            function shimmer() {
+              var start = 0;
+              function frame(ts) {
+                if (tok !== runId) { resolve(); return; }
+                if (!start) start = ts;
+                var p = (ts - start) / 1500;
+                if (p >= 1) { renderName(999, -1); resolve(); return; }
+                renderName(999, p * 1.25 - 0.12);
+                requestAnimationFrame(frame);
+              }
+              requestAnimationFrame(frame);
+            }
+            renderName(0, -1);
+            setTimeout(nextLetter, hurry ? 40 : 260);
+          });
+        }
+        /* ---------- pink ASCII heart for the signature ---------- */
+        function renderHeart() {
+          var hc = document.getElementById('heartCanvas');
+          if (!hc) return;
+          var W = 240, H = 210;
+          var off = document.createElement('canvas');
+          off.width = W; off.height = H;
+          var c = off.getContext('2d', { willReadFrequently: true });
+          c.fillStyle = '#000000'; c.fillRect(0, 0, W, H);
+          var g = c.createRadialGradient(W * 0.38, H * 0.32, 12, W / 2, H / 2, W * 0.62);
+          g.addColorStop(0, '#ffd3dd'); g.addColorStop(0.45, '#ff8fab'); g.addColorStop(1, '#e5385e');
+          c.fillStyle = g;
+          c.beginPath();
+          c.moveTo(W / 2, H * 0.88);
+          c.bezierCurveTo(W * 0.06, H * 0.52, W * 0.10, H * 0.10, W * 0.34, H * 0.10);
+          c.bezierCurveTo(W * 0.44, H * 0.10, W * 0.49, H * 0.16, W / 2, H * 0.26);
+          c.bezierCurveTo(W * 0.51, H * 0.16, W * 0.56, H * 0.10, W * 0.66, H * 0.10);
+          c.bezierCurveTo(W * 0.90, H * 0.10, W * 0.94, H * 0.52, W / 2, H * 0.88);
+          c.closePath(); c.fill();
+          var cols = 18, rows = 15;
+          var smpC = document.createElement('canvas');
+          smpC.width = cols; smpC.height = rows;
+          var sc = smpC.getContext('2d', { willReadFrequently: true });
+          sc.fillStyle = '#000000'; sc.fillRect(0, 0, cols, rows);
+          sc.drawImage(off, 0, 0, cols, rows);
+          var data;
+          try { data = sc.getImageData(0, 0, cols, rows).data; } catch (e) { return; }
+          var hctx = hc.getContext('2d');
+          var cw = hc.width / cols, chh = hc.height / rows;
+          hctx.clearRect(0, 0, hc.width, hc.height);
+          hctx.fillStyle = '#000000'; hctx.fillRect(0, 0, hc.width, hc.height);
+          hctx.font = '700 ' + (chh * 1.12) + 'px ui-monospace, "SF Mono", Menlo, Consolas, monospace';
+          hctx.textAlign = 'center'; hctx.textBaseline = 'middle';
+          var RAMP2 = ' .·:;+*x%#@';
+          for (var y = 0; y < rows; y++) {
+            for (var x = 0; x < cols; x++) {
+              var idx = (y * cols + x) * 4;
+              var r = data[idx], gg = data[idx + 1], b = data[idx + 2];
+              var lum = (0.2126 * r + 0.7152 * gg + 0.0722 * b) / 255;
+              if (lum < 0.05) continue;
+              var ci = Math.min(RAMP2.length - 1, Math.floor(Math.pow(lum, 0.8) * RAMP2.length));
+              var ch = RAMP2.charAt(ci);
+              if (ch === ' ') continue;
+              hctx.fillStyle = 'rgb(' + r + ',' + gg + ',' + b + ')';
+              hctx.fillText(ch, (x + 0.5) * cw, (y + 0.5) * chh);
+            }
+          }
+        }
+        function spawnHeartSparkles() {
+          if (reduced) return;
+          var hc = document.getElementById('heartCanvas');
+          if (!hc) return;
+          var lr = petalLayer.getBoundingClientRect();
+          var fr = hc.getBoundingClientRect();
+          var cx = fr.left - lr.left + fr.width / 2;
+          var cy = fr.top - lr.top;
+          var chars = ['*', '+', '·'];
+          for (var i = 0; i < 7; i++) {
+            var s = document.createElement('span');
+            s.className = 'pchar';
+            s.textContent = chars[Math.floor(Math.random() * chars.length)];
+            s.style.left = (cx + (Math.random() * 70 - 35)) + 'px';
+            s.style.top = (cy + Math.random() * 14) + 'px';
+            s.style.color = '#ff9eb0';
+            s.style.fontSize = (9 + Math.random() * 7) + 'px';
+            s.style.setProperty('--dx', (Math.random() * 36 - 18) + 'px');
+            s.style.animationDuration = (1.3 + Math.random()) + 's';
+            petalLayer.appendChild(s);
+            (function (el) { setTimeout(function () { el.remove(); }, 2600); })(s);
+          }
+        }
+        function typeInto(el, text, speed, tok) {
+          return new Promise(function (resolve) {
+            var i = 0;
+            function step() {
+              if (tok !== runId) { resolve(); return; }
+              if (hurry || i >= text.length) { el.textContent = text; resolve(); return; }
+              el.textContent = text.slice(0, i + 1);
+              i++;
+              setTimeout(step, speed + Math.random() * 28);
+            }
+            step();
+          });
+        }
+
+        /* =====================================================================
+           DENSE ASCII ROSE ENGINE
+           A hidden canvas paints a real shaded rose scene every frame:
+           layered curved petals with radial gradients, sepals, stem and
+           leaves, all growing / swelling / opening / swaying on a timeline.
+           Each frame is downsampled into a grid of cells; a cell's
+           brightness picks its character from a density ramp and the
+           sampled colour tints it. The grid is rasterised onto the visible
+           canvas in a monospace font, so the rose reads as thousands of
+           shaded characters, not a line drawing.
+           ===================================================================== */
+        var RAMP = ' .·:;+*x%#@'; /* sparse -> dense, finer shading steps */
+        var RAMP_LEN = RAMP.length;
+
+        function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
+        function easeOut(v) { return 1 - Math.pow(1 - v, 3); }
+        function easeInOut(v) { return v < 0.5 ? 2 * v * v : 1 - Math.pow(-2 * v + 2, 2) / 2; }
+        function phase(t, a, b) { return clamp01((t - a) / (b - a)); }
+
+        /* ---- offscreen scene painting ---- */
+        var SW = 480, SH = 540; /* scene space */
+        var sceneCvs = document.createElement('canvas');
+        sceneCvs.width = SW; sceneCvs.height = SH;
+        var sctx = sceneCvs.getContext('2d', { willReadFrequently: true });
+
+        function petalPath(c, len, wid) {
+          /* a single curved petal: base at origin, tip at (0,-len) */
+          c.beginPath();
+          c.moveTo(0, 0);
+          c.bezierCurveTo(wid * 0.72, -len * 0.18, wid * 0.62, -len * 0.78, 0, -len);
+          c.bezierCurveTo(-wid * 0.62, -len * 0.78, -wid * 0.72, -len * 0.18, 0, 0);
+          c.closePath();
+        }
+        function drawPetal(c, angle, len, wid, curl, stops) {
+          c.save();
+          c.rotate(angle);
+          petalPath(c, len, wid);
+          var g = c.createLinearGradient(0, 0, 0, -len);
+          for (var i = 0; i < stops.length; i++) g.addColorStop(stops[i][0], stops[i][1]);
+          c.fillStyle = g;
+          c.fill();
+          /* a soft rim light along the curled edge */
+          c.beginPath();
+          c.moveTo(0, 0);
+          c.bezierCurveTo(wid * 0.72, -len * 0.18, wid * 0.62, -len * 0.78, 0, -len);
+          c.strokeStyle = 'rgba(255,190,205,' + (0.25 + curl * 0.4) + ')';
+          c.lineWidth = Math.max(1.2, len * 0.045);
+          c.stroke();
+          c.restore();
+        }
+        function leafPath(c, len, wid) {
+          c.beginPath();
+          c.moveTo(0, 0);
+          c.bezierCurveTo(wid, -len * 0.25, wid * 0.7, -len * 0.8, 0, -len);
+          c.bezierCurveTo(-wid * 0.7, -len * 0.8, -wid, -len * 0.25, 0, 0);
+          c.closePath();
+        }
+        function drawLeaf(c, x, y, angle, len, grow) {
+          if (grow <= 0.01) return;
+          c.save();
+          c.translate(x, y);
+          c.rotate(angle);
+          c.scale(grow, grow);
+          leafPath(c, len, len * 0.42);
+          var g = c.createLinearGradient(0, 0, 0, -len);
+          g.addColorStop(0, '#2c7a3f');
+          g.addColorStop(0.55, '#46a35a');
+          g.addColorStop(1, '#7cc98a');
+          c.fillStyle = g;
+          c.fill();
+          c.beginPath();
+          c.moveTo(0, -2);
+          c.lineTo(0, -len * 0.94);
+          c.strokeStyle = 'rgba(190,240,200,0.5)';
+          c.lineWidth = 1.6;
+          c.stroke();
+          c.restore();
+        }
+
+        function drawScene(t, time) {
+          /* t: 0..1 growth timeline, time: seconds for sway */
+          var c = sctx;
+          c.clearRect(0, 0, SW, SH);
+          c.fillStyle = '#000000';
+          c.fillRect(0, 0, SW, SH);
+
+          var stemGrow = easeOut(phase(t, 0, 0.30));
+          var leafGrow = easeOut(phase(t, 0.22, 0.52));
+          var budIn    = easeOut(phase(t, 0.38, 0.58));
+          var open     = easeInOut(phase(t, 0.55, 1));   /* petals unfold */
+          var swayAmp  = 2 + open * 5;
+          var sway     = Math.sin(time * 0.55) * swayAmp;
+
+          leanCurrent += (leanTarget - leanCurrent) * 0.07;
+          var baseX = SW / 2, baseY = SH - 26;
+          var headY = 168;
+          var topY  = baseY - (baseY - headY) * stemGrow;
+          var headX = baseX + sway * stemGrow + leanCurrent * stemGrow;
+
+          /* ---- stem ---- */
+          if (stemGrow > 0.01) {
+            c.beginPath();
+            c.moveTo(baseX, baseY);
+            c.quadraticCurveTo(baseX - 16, (baseY + topY) / 2, headX, topY);
+            c.strokeStyle = '#3f9e57';
+            c.lineWidth = 7;
+            c.lineCap = 'round';
+            c.stroke();
+            c.beginPath();
+            c.moveTo(baseX, baseY);
+            c.quadraticCurveTo(baseX - 16, (baseY + topY) / 2, headX, topY);
+            c.strokeStyle = 'rgba(150,230,165,0.35)';
+            c.lineWidth = 2.2;
+            c.stroke();
+            /* a small thorn */
+            var tx = baseX - 9, ty = baseY - (baseY - topY) * 0.34;
+            c.beginPath();
+            c.moveTo(tx, ty);
+            c.lineTo(tx - 11, ty + 7);
+            c.lineTo(tx + 1, ty + 10);
+            c.closePath();
+            c.fillStyle = '#57b96e';
+            c.fill();
+          }
+
+          /* ---- leaves ---- */
+          if (stemGrow > 0.4) {
+            var ly1 = baseY - (baseY - topY) * 0.42;
+            var ly2 = baseY - (baseY - topY) * 0.62;
+            drawLeaf(c, baseX - 8, ly1, -2.25, 86, leafGrow);
+            drawLeaf(c, baseX + 4, ly2, 2.35, 72, leafGrow * phase(t, 0.3, 0.6));
+          }
+
+          if (budIn <= 0.01) return;
+
+          /* ---- rose head ---- */
+          c.save();
+          c.translate(headX, topY + 6);
+          var R = 26 + open * 74;              /* head radius as it opens */
+          var breathe = 1 + Math.sin(time * 1.0) * 0.008 * open;
+          c.scale(breathe, breathe);
+
+          /* sepals under the bud */
+          c.save();
+          c.rotate(0.15);
+          for (var s = 0; s < 5; s++) {
+            c.save();
+            c.rotate((Math.PI * 2 / 5) * s + 0.3);
+            leafPath(c, 40 + open * 16, 13);
+            var sg = c.createLinearGradient(0, 0, 0, -56);
+            sg.addColorStop(0, '#2c7a3f');
+            sg.addColorStop(1, '#69bd7c');
+            c.fillStyle = sg;
+            c.fill();
+            c.restore();
+          }
+          c.restore();
+
+          /* outer petals: big, pale rims, tips curl outward as it opens */
+          var outer = 7;
+          for (var i = outer - 1; i >= 0; i--) {
+            var a = (Math.PI * 2 / outer) * i + 0.35 + open * 0.55;
+            drawPetal(c, a, R * (0.92 + 0.10 * Math.sin(i * 2.7)),
+              R * 0.78, open,
+              [[0, '#8f1020'], [0.45, '#c21725'], [0.78, '#e83a4e'], [1, '#ff8296']]);
+          }
+          /* mid petals */
+          var mid = 6;
+          for (var j = mid - 1; j >= 0; j--) {
+            var a2 = (Math.PI * 2 / mid) * j + 0.85 + open * 0.3;
+            drawPetal(c, a2, R * (0.60 + open * 0.14), R * 0.60, open * 0.7,
+              [[0, '#7d0d1c'], [0.5, '#b3121f'], [0.85, '#e02838'], [1, '#ff6d84']]);
+          }
+          /* inner petals, still cupped */
+          var inner = 5;
+          for (var k = inner - 1; k >= 0; k--) {
+            var a3 = (Math.PI * 2 / inner) * k + 0.2;
+            drawPetal(c, a3, R * (0.34 + open * 0.10), R * 0.44, 0.3,
+              [[0, '#5f0812'], [0.55, '#9c0f1e'], [1, '#d92334']]);
+          }
+          /* heart: a tight spiral that unwinds slightly as it opens */
+          c.save();
+          c.rotate(open * 0.7 + time * 0.02);
+          c.beginPath();
+          for (var th = 0; th <= Math.PI * 5.2; th += 0.12) {
+            var rr = 1.5 + th * (1.35 + open * 0.55);
+            var px = Math.cos(th) * rr, py = Math.sin(th) * rr * 0.92;
+            if (th === 0) c.moveTo(px, py); else c.lineTo(px, py);
+          }
+          c.strokeStyle = '#ff5470';
+          c.lineWidth = 3.4;
+          c.lineCap = 'round';
+          c.stroke();
+          c.beginPath();
+          c.arc(0, 0, 3.2, 0, Math.PI * 2);
+          c.fillStyle = '#7d0d1c';
+          c.fill();
+          c.restore();
+
+          /* soft top light so the head has a lit side */
+          var hl = c.createRadialGradient(-R * 0.35, -R * 0.45, R * 0.1, 0, 0, R * 1.25);
+          hl.addColorStop(0, 'rgba(255,170,185,0.20)');
+          hl.addColorStop(0.6, 'rgba(255,120,150,0.05)');
+          hl.addColorStop(1, 'rgba(0,0,0,0.16)');
+          c.fillStyle = hl;
+          c.fillRect(-R * 1.3, -R * 1.3, R * 2.6, R * 2.6);
+
+          c.restore();
+
+          /* ground shadow line */
+          c.fillStyle = 'rgba(90,160,105,0.5)';
+          c.fillRect(baseX - 64, baseY + 8, 128, 2);
+        }
+
+        /* ---- sampling: scene -> coloured character grid -> stage canvas ---- */
+        var sampleCvs = document.createElement('canvas');
+        var smp = sampleCvs.getContext('2d', { willReadFrequently: true });
+        var octx = stageCanvas.getContext('2d');
+
+        function gridDims() {
+          var w = stage.clientWidth || stageCanvas.clientWidth || 340;
+          var cols = w < 420 ? 86 : 118;
+          var rows = Math.round(cols * (SH / SW) * 0.56);
+          return { cols: cols, rows: rows };
+        }
+
+        function renderFrame(t, time) {
+          drawScene(t, time);
+          var d = gridDims();
+          var cols = d.cols, rows = d.rows;
+          if (sampleCvs.width !== cols || sampleCvs.height !== rows) {
+            sampleCvs.width = cols; sampleCvs.height = rows;
+          }
+          smp.drawImage(sceneCvs, 0, 0, cols, rows);
+          var img;
+          try { img = smp.getImageData(0, 0, cols, rows).data; }
+          catch (e) { return; }
+
+          var cw = stageCanvas.width / cols;
+          var chh = stageCanvas.height / rows;
+          octx.clearRect(0, 0, stageCanvas.width, stageCanvas.height);
+          octx.fillStyle = '#000000';
+          octx.fillRect(0, 0, stageCanvas.width, stageCanvas.height);
+          octx.font = '700 ' + (chh * 1.04) + 'px ui-monospace, "SF Mono", Menlo, Consolas, monospace';
+          octx.textAlign = 'center';
+          octx.textBaseline = 'middle';
+
+          for (var y = 0; y < rows; y++) {
+            for (var x = 0; x < cols; x++) {
+              var idx = (y * cols + x) * 4;
+              var r = img[idx], g = img[idx + 1], b = img[idx + 2];
+              var lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+              if (lum < 0.045) continue;
+              var ci = Math.min(RAMP_LEN - 1, Math.floor(Math.pow(lum, 0.82) * RAMP_LEN));
+              var ch = RAMP.charAt(ci);
+              if (ch === ' ') continue;
+              /* brighten the hottest cells a touch: cheap bloom */
+              var boost = lum > 0.72 ? 1.18 : 1;
+              var rr = Math.min(255, Math.round(r * boost));
+              var gg = Math.min(255, Math.round(g * boost));
+              var bb = Math.min(255, Math.round(b * boost));
+              octx.fillStyle = 'rgb(' + rr + ',' + gg + ',' + bb + ')';
+              octx.fillText(ch, (x + 0.5) * cw, (y + 0.5) * chh);
+            }
+          }
+        }
+
+        function makeScene() {
+          var raf = 0, running = false, startTs = 0, lastDraw = 0;
+          var DUR = 10800;
+          var ctrl = {
+            start: function () {
+              if (running) return;
+              running = true;
+              startTs = 0; lastDraw = 0;
+              function frame(ts) {
+                if (!running) return;
+                if (!startTs) startTs = ts;
+                var el = ts - startTs;
+                var t = clamp01(el / DUR);
+                if (ts - lastDraw >= 33) {           /* ~30fps sampling */
+                  renderFrame(t, el / 1000);
+                  lastDraw = ts;
+                }
+                if (t < 1) {
+                  raf = requestAnimationFrame(frame);
+                } else {
+                  /* fully open: keep a gentle living sway */
+                  running = false;
+                  ctrl.idle();
+                }
+              }
+              raf = requestAnimationFrame(frame);
+            },
+            idle: function () {
+              var idleStart = 0, idleLast = 0;
+              function iframe(ts) {
+                if (!running && ctrl.dead) return;
+                if (ctrl.dead) return;
+                if (!idleStart) idleStart = ts;
+                if (ts - idleLast >= 50) {
+                  renderFrame(1, (10800 + (ts - idleStart)) / 1000);
+                  idleLast = ts;
+                }
+                raf = requestAnimationFrame(iframe);
+              }
+              raf = requestAnimationFrame(iframe);
+            },
+            renderFinal: function () { renderFrame(1, 10.8); },
+            stop: function () {
+              ctrl.dead = true;
+              running = false;
+              cancelAnimationFrame(raf);
+            }
+          };
+          return ctrl;
+        }
+
+        function showStage(animate) {
+          stage.style.display = 'block';
+          if (animate && !reduced) {
+            stage.classList.remove('bloom-in');
+            void stage.offsetWidth;
+            stage.classList.add('bloom-in');
+          }
+          scrollBottom();
+        }
+
+        /* ---------- helpers ---------- */
+        function sleep(ms) {
+          return new Promise(function (res) {
+            setTimeout(res, hurry ? Math.min(ms, 25) : ms);
+          });
+        }
+        function scrollBottom() {
+          window.requestAnimationFrame(function () {
+            window.scrollTo(0, document.body.scrollHeight);
+          });
+        }
+        function addLine(text, cls) {
+          var d = document.createElement('div');
+          d.className = 'line ' + (cls || 'out');
+          d.textContent = text;
+          log.appendChild(d);
+          return d;
+        }
+        function typeLine(text, cls, tok) {
+          return new Promise(function (resolve) {
+            var d = document.createElement('div');
+            d.className = 'line ' + (cls || 'out');
+            var cur = document.createElement('span');
+            cur.className = 'cursor';
+            log.appendChild(d);
+            d.appendChild(cur);
+            scrollBottom();
+            var i = 0;
+            function step() {
+              if (tok !== runId) { resolve(); return; }
+              if (hurry || i >= text.length) {
+                d.textContent = text;
+                resolve();
+                return;
+              }
+              var ch = text.charAt(i);
+              d.textContent = text.slice(0, i + 1);
+              d.appendChild(cur);
+              i++;
+              var delay = 26 + Math.random() * 42;
+              if (ch === '.' || ch === ',') delay += 190;
+              if (ch === ' ') delay += 30;
+              if (i === 1) delay += 90;
+              setTimeout(step, delay);
+            }
+            step();
+          });
+        }
+        function spawnPetals(n) {
+          if (reduced || stage.style.display === 'none') return;
+          var lr = petalLayer.getBoundingClientRect();
+          var fr = stage.getBoundingClientRect();
+          var cx = fr.left - lr.left + fr.width / 2;
+          var cy = fr.top - lr.top + 40;
+          var chars = ['*', '.', '+', '*', "'"];
+          var colors = ['#ff5d7e', '#ff9eb0', '#e5383b', '#ffc2cf'];
+          for (var i = 0; i < n; i++) {
+            var s = document.createElement('span');
+            s.className = 'pchar';
+            s.textContent = chars[Math.floor(Math.random() * chars.length)];
+            s.style.left = (cx + (Math.random() * 190 - 95)) + 'px';
+            s.style.top = cy + 'px';
+            s.style.color = colors[Math.floor(Math.random() * colors.length)];
+            s.style.fontSize = (12 + Math.random() * 10) + 'px';
+            s.style.setProperty('--dx', (Math.random() * 130 - 65) + 'px');
+            s.style.animationDuration = (1.8 + Math.random() * 1.5) + 's';
+            petalLayer.appendChild(s);
+            (function (el) { setTimeout(function () { el.remove(); }, 3800); })(s);
+          }
+        }
+
+        /* ---------- interactive steps ---------- */
+        function waitChoice(tok) {
+          return new Promise(function (resolve) {
+            controls.innerHTML = '';
+            var row = document.createElement('div');
+            row.className = 'btnrow';
+            var b1 = document.createElement('button');
+            b1.type = 'button';
+            b1.textContent = 'Yes';
+            var b2 = document.createElement('button');
+            b2.type = 'button';
+            b2.textContent = 'Also yes';
+            b2.className = 'rosebtn';
+            function pick() {
+              if (tok !== runId) return;
+              controls.innerHTML = '';
+              resolve();
+            }
+            b1.addEventListener('click', pick);
+            b2.addEventListener('click', pick);
+            row.appendChild(b1);
+            row.appendChild(b2);
+            controls.appendChild(row);
+            scrollBottom();
+          });
+        }
+
+        function waitPattern(tok) {
+          return new Promise(function (resolve) {
+            controls.innerHTML = '';
+            var wrap = document.createElement('div');
+            wrap.className = 'patternwrap holdwrap';
+            var clog = document.createElement('div');
+            clog.className = 'compile-log';
+            clog.textContent = '· trace the heart to compile...';
+            var bar = document.createElement('div');
+            bar.className = 'barline';
+            var cvs = document.createElement('canvas');
+            cvs.id = 'patternCanvas';
+            cvs.width = 520; cvs.height = 460;
+            cvs.setAttribute('role', 'img');
+            cvs.setAttribute('aria-label', 'Trace the heart pattern with your finger');
+            var hh = document.createElement('div');
+            hh.className = 'holdhint';
+            hh.textContent = 'trace the heart, slowly, dot to dot';
+            wrap.appendChild(clog);
+            wrap.appendChild(bar);
+            wrap.appendChild(cvs);
+            wrap.appendChild(hh);
+            controls.appendChild(wrap);
+            scrollBottom();
+
+            var LOGLINES = ['· warming up the soil...', '· growing a stem, slowly...', '· distraction detected: her smile', '· adding two small leaves...', '· removing the thorns, gently...', '· trying not to blush...', '· folding petals, one by one...'];
+            /* heart outline points, normalised 0..1 */
+            var RAW = [[0.50,0.16],[0.36,0.06],[0.20,0.08],[0.10,0.20],[0.12,0.36],[0.24,0.52],[0.38,0.68],[0.50,0.84],[0.62,0.68],[0.76,0.52],[0.88,0.36],[0.90,0.20],[0.80,0.08],[0.64,0.06]];
+            var dots = RAW.map(function (pt) { return { x: pt[0] * cvs.width, y: pt[1] * cvs.height + 18, lit: false }; });
+            var litCount = 0, done = false, drawing = false, lifts = 0, midShown = false;
+            var finger = null;
+            var ctx = cvs.getContext('2d');
+            var pulseStart = Date.now();
+
+            function pct() {
+              if (done) return 100;
+              var p = Math.round(litCount / dots.length * 100);
+              return p >= 96 && p < 100 ? 99 : p;
+            }
+            function renderBar() {
+              var cells = 20, pv = pct();
+              var filled = Math.round(pv / 100 * cells), s = '';
+              for (var i = 0; i < cells; i++) s += i < filled ? '█' : '░';
+              bar.textContent = 'compiling [' + s + '] ' + pv + '%';
+              var want = Math.min(LOGLINES.length - 1, Math.floor(pv / 100 * LOGLINES.length));
+              clog.textContent = done ? '· done. zero errors, one flower.' : (pv >= 99 ? '· stuck at 99... one last dot, almost there' : LOGLINES[want]);
+            }
+            function draw() {
+              ctx.clearRect(0, 0, cvs.width, cvs.height);
+              ctx.fillStyle = '#000000'; ctx.fillRect(0, 0, cvs.width, cvs.height);
+              var pulse = 0.5 + 0.5 * Math.sin((Date.now() - pulseStart) / 480);
+              /* connecting line through lit dots */
+              ctx.beginPath();
+              var started = false;
+              for (var i = 0; i < dots.length; i++) {
+                if (!dots[i].lit) continue;
+                if (!started) { ctx.moveTo(dots[i].x, dots[i].y); started = true; }
+                else ctx.lineTo(dots[i].x, dots[i].y);
+              }
+              if (finger && started) ctx.lineTo(finger.x, finger.y);
+              ctx.strokeStyle = 'rgba(255,93,126,0.9)';
+              ctx.lineWidth = 5; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+              if (started) ctx.stroke();
+              for (var j = 0; j < dots.length; j++) {
+                var d = dots[j];
+                var isNext = !d.lit && j === litCount;
+                ctx.beginPath();
+                ctx.arc(d.x, d.y, d.lit ? 13 : (isNext ? 10 + pulse * 3 : 8), 0, Math.PI * 2);
+                if (d.lit) { ctx.fillStyle = '#ff5d7e'; ctx.shadowColor = 'rgba(255,93,126,0.8)'; ctx.shadowBlur = 16; }
+                else if (isNext) { ctx.fillStyle = 'rgba(255,158,176,' + (0.45 + pulse * 0.4) + ')'; ctx.shadowColor = 'rgba(255,93,126,0.6)'; ctx.shadowBlur = 10; }
+                else { ctx.fillStyle = 'rgba(255,255,255,0.28)'; ctx.shadowBlur = 0; }
+                ctx.fill();
+                ctx.shadowBlur = 0;
+              }
+            }
+            var rafId = 0;
+            function loop() { if (tok !== runId) return; draw(); if (!done) rafId = requestAnimationFrame(loop); }
+            loop();
+            renderBar();
+
+            function finish() {
+              if (done) return;
+              done = true;
+              dots.forEach(function (d) { d.lit = true; });
+              litCount = dots.length;
+              draw(); renderBar();
+              hh.textContent = 'compiled. zero errors.';
+              setTimeout(function () {
+                cancelAnimationFrame(rafId);
+                if (tok !== runId) return;
+                controls.innerHTML = '';
+                resolve();
+              }, 650);
+            }
+            function offerFallback() {
+              if (done || wrap.querySelector('.fallbackbtn')) return;
+              var b = document.createElement('button');
+              b.type = 'button'; b.className = 'fallbackbtn';
+              b.textContent = 'tap to finish it instead';
+              b.style.marginTop = '12px';
+              b.addEventListener('click', finish);
+              wrap.appendChild(b);
+              hh.textContent = 'no stress, tap wala shortcut bhi hai';
+            }
+            function checkPoint(clientX, clientY) {
+              var r = cvs.getBoundingClientRect();
+              if (!r.width) return;
+              var x = (clientX - r.left) * (cvs.width / r.width);
+              var y = (clientY - r.top) * (cvs.height / r.height);
+              finger = { x: x, y: y };
+              var hitRadius = Math.max(46, cvs.width / dots.length * 1.15);
+              for (var i = 0; i < dots.length; i++) {
+                var d = dots[i];
+                if (d.lit) continue;
+                var dist = Math.hypot(d.x - x, d.y - y);
+                if (dist <= hitRadius) {
+                  d.lit = true; litCount++;
+                  renderBar();
+                  if (!midShown && litCount >= 6) {
+                    midShown = true;
+                    hh.textContent = 'nice, keep going...';
+                  }
+                  if (litCount >= dots.length) { setTimeout(finish, 420); }
+                  break;
+                }
+              }
+            }
+            cvs.addEventListener('pointerdown', function (e) {
+              e.preventDefault();
+              try { cvs.setPointerCapture(e.pointerId); } catch (err) {}
+              drawing = true;
+              checkPoint(e.clientX, e.clientY);
+            });
+            cvs.addEventListener('pointermove', function (e) {
+              if (!drawing) return;
+              checkPoint(e.clientX, e.clientY);
+            });
+            function lift() {
+              if (!drawing || done) return;
+              drawing = false; finger = null;
+              if (litCount > 0 && litCount < dots.length) {
+                lifts++;
+                hh.textContent = lifts >= 2 ? 'you can continue from the glowing dot' : 'good, continue from the glowing dot';
+                if (lifts >= 4) offerFallback();
+              }
+            }
+            cvs.addEventListener('pointerup', lift);
+            cvs.addEventListener('pointercancel', lift);
+            cvs.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+            if (!window.PointerEvent) setTimeout(offerFallback, 2500);
+            setTimeout(function () { if (!done && litCount === 0) offerFallback(); }, 30000);
+          });
+        }
+
+        function showReplay() {
+          controls.innerHTML = '';
+          var row = document.createElement('div');
+          row.className = 'btnrow';
+          var b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'rosebtn';
+          b.textContent = '↻ replay';
+          b.addEventListener('click', function () { start(); });
+          row.appendChild(b);
+          var sb = document.createElement('button');
+          sb.type = 'button';
+          sb.textContent = 'share the flower';
+          sb.addEventListener('click', function () {
+            var payload = { title: 'For Ridhima, a flower in code', text: 'Someone coded a flower that will never fade, specially for Ridhima.' };
+            try {
+              if (navigator.share) { navigator.share(payload).catch(function () {}); return; }
+            } catch (e) {}
+            try {
+              if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(payload.text).then(function () { hint.textContent = 'copied. send it to her with the link.'; }, function () {});
+                return;
+              }
+            } catch (e2) {}
+            hint.textContent = 'just send her this page, the flower does the talking.';
+          });
+          row.appendChild(sb);
+          controls.appendChild(row);
+          hint.textContent = 'psst, tap the rose. petals fall. move your finger, it leans to you.';
+          scrollBottom();
+        }
+
+        /* ---------- the show ---------- */
+        function run(tok) {
+          return (async function () {
+            typingActive = true;
+            hint.textContent = 'tap anywhere to hurry';
+            await typeLine('$ run surprise', 'cmd', tok); if (tok !== runId) return;
+            await sleep(420);
+            await typeLine('> you have one pending delivery', 'out', tok); if (tok !== runId) return;
+            await sleep(320);
+            await typeLine('> made specially for Ridhima Sharma', 'out', tok); if (tok !== runId) return;
+            await sleep(300);
+            await typeLine('> warning: recipient is dangerously pretty', 'warn', tok); if (tok !== runId) return;
+            await sleep(320);
+            await typeLine('> sender: hidden until the end', 'dim', tok); if (tok !== runId) return;
+            await sleep(300);
+            await typeLine('> contents: locked', 'dim', tok); if (tok !== runId) return;
+            await sleep(380);
+            await typeLine('> ek phool hai, almost as pretty as you. ready?', 'out', tok); if (tok !== runId) return;
+            typingActive = false;
+            hint.textContent = '';
+            await waitChoice(tok); if (tok !== runId) return;
+            typingActive = true;
+            hint.textContent = 'tap anywhere to hurry';
+            await typeLine('> good answer. only answer, really', 'out', tok); if (tok !== runId) return;
+            await sleep(360);
+            await typeLine('> one small task first. draw it open yourself', 'out', tok); if (tok !== runId) return;
+            typingActive = false;
+            hint.textContent = '';
+            await waitPattern(tok); if (tok !== runId) return;
+            typingActive = true;
+            hint.textContent = 'tap anywhere to hurry';
+            await typeLine('> nice, you traced my heart', 'warn', tok); if (tok !== runId) return;
+            await sleep(500);
+            await typeLine('> checking the package...', 'out', tok); if (tok !== runId) return;
+            await sleep(420);
+            terminal.classList.add('shake', 'glitch');
+            await typeLine('> error: too pretty to process', 'warn', tok); if (tok !== runId) return;
+            await sleep(950);
+            terminal.classList.remove('shake', 'glitch');
+            await typeLine('> retrying with a straight face... failed, still pretty', 'dim', tok); if (tok !== runId) return;
+            await sleep(650);
+            await typeLine('> fixed it. continuing', 'out', tok); if (tok !== runId) return;
+            await sleep(420);
+            await typeLine('> growing something small for you', 'out', tok); if (tok !== runId) return;
+            showStage(true);
+            scene = makeScene();
+            scene.start();
+            await sleep(3400);
+            await typeLine('> hmm, it is growing', 'dim', tok); if (tok !== runId) return;
+            await sleep(3200);
+            await typeLine('> wait for it, it is trying to match you...', 'out', tok); if (tok !== runId) return;
+            await sleep(4200);
+            await typeLine('> there it is', 'out', tok); if (tok !== runId) return;
+            bloomed = true;
+            spawnPetals(6);
+            await typeLine('> grown in code, kept fresh for you', 'dim', tok); if (tok !== runId) return;
+            await sleep(600);
+            await showBannerAnimated(tok); if (tok !== runId) return;
+            await sleep(800);
+            closingBox.style.display = 'block';
+            scrollBottom();
+            await sleep(1700);
+            typingActive = false;
+            hint.textContent = '';
+            sigBox.style.display = 'block';
+            var s1 = sigBox.querySelector('.s1');
+            var sName = document.getElementById('sigName');
+            var hc = document.getElementById('heartCanvas');
+            s1.textContent = ''; if (sName) sName.textContent = '';
+            renderHeart();
+            scrollBottom();
+            spawnPetals(18);
+            if (!vibrated) {
+              vibrated = true;
+              try { if (navigator.vibrate) navigator.vibrate(28); } catch (e) {}
+            }
+            await typeInto(s1, 'Specially for Ridhima,', 52, tok); if (tok !== runId) return;
+            await sleep(350);
+            await typeInto(sName, 'from Piyush', 62, tok); if (tok !== runId) return;
+            if (hc && !reduced) { hc.classList.remove('beat'); void hc.offsetWidth; hc.classList.add('beat'); }
+            spawnHeartSparkles();
+            scrollBottom();
+            showReplay();
+          })();
+        }
+
+        function renderStatic() {
+          addLine('$ run surprise', 'cmd');
+          addLine('> you have one pending delivery', 'out');
+          addLine('> made specially for Ridhima Sharma', 'out');
+          addLine('> warning: recipient is dangerously pretty', 'warn');
+          addLine('> sender: hidden until the end', 'dim');
+          addLine('> contents: locked', 'dim');
+          addLine('> error: too pretty to process', 'warn');
+          addLine('> fixed it. continuing', 'out');
+          addLine('> there it is', 'out');
+          showStage(false);
+          scene = makeScene();
+          scene.renderFinal();
+          bloomed = true;
+          showBannerStatic();
+          closingBox.style.display = 'block';
+          sigBox.style.display = 'block';
+          renderHeart();
+          showReplay();
+        }
+
+        function reset() {
+          if (scene) { scene.stop(); scene = null; }
+          log.innerHTML = '';
+          controls.innerHTML = '';
+          hint.textContent = '';
+          stage.style.display = 'none';
+          bannerBox.innerHTML = '';
+          bannerBox.style.display = 'none';
+          closingBox.style.display = 'none';
+          sigBox.style.display = 'none';
+          var _s1 = sigBox.querySelector('.s1'); if (_s1) _s1.textContent = 'Specially for Ridhima,';
+          var _sn = document.getElementById('sigName'); if (_sn) _sn.textContent = 'from Piyush'; var _hc = document.getElementById('heartCanvas'); if (_hc) _hc.classList.remove('beat'); nameGrid = null;
+          terminal.classList.remove('shake', 'glitch');
+          leanTarget = 0; leanCurrent = 0;
+          hurry = false;
+          typingActive = false;
+          bloomed = false;
+        }
+
+        function start() {
+          runId++;
+          reset();
+          if (reduced) { renderStatic(); return; }
+          run(runId);
+        }
+
+        terminal.addEventListener('click', function (e) {
+          if (e.target.closest('button')) return;
+          if (typingActive) { hurry = true; return; }
+          if (bloomed) spawnPetals(9);
+        });
+        function updateLean(clientX) {
+          if (!bloomed) return;
+          var r = stage.getBoundingClientRect();
+          if (!r.width) return;
+          var rel = (clientX - (r.left + r.width / 2)) / (r.width / 2);
+          rel = Math.max(-1, Math.min(1, rel));
+          leanTarget = rel * 20;
+        }
+        document.addEventListener('pointermove', function (e) { updateLean(e.clientX); }, { passive: true });
+        document.addEventListener('touchmove', function (e) {
+          if (e.touches && e.touches[0]) updateLean(e.touches[0].clientX);
+        }, { passive: true });
+        document.addEventListener('pointerup', function () { setTimeout(function () { leanTarget = 0; }, 900); });
+        stage.addEventListener('click', function () {
+          if (bloomed) spawnPetals(12);
+        });
+
+        start();
+      })();
+    </script>
+  </body>
+</html>
